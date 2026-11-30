@@ -1104,7 +1104,7 @@ export default function VoiceAssistant() {
     // If damage was mentioned but its quantity was not understood, ask again.
     // Never silently save a damaged delivery as zero damage.
     const damageWasMentioned =
-      /\\b(damaged|damage|broken|kharab)\\b|डैमेज|खराब|टूटे|टूटा/i.test(text);
+      /\b(damaged|damage|broken|kharab)\b|डैमेज|खराब|टूटे|टूटा/i.test(text);
 
     if (damageWasMentioned && damagedQuantity === undefined) {
       const response = isEnglish
