@@ -252,37 +252,65 @@ function getSpokenNumbers(text: string): number[] {
 }
 
 function extractDeliveryQuantities(text: string) {
-  const number = "(\\d+(?:\\.\\d+)?|[a-z]+|[\\u0900-\\u097F]+)";
+  const number =
+    "(\\d+(?:\\.\\d+)?|[a-z]+|[\\u0900-\\u097F]+)";
   const damageWord =
     "(?:damaged|damage|broken|kharab|toote|toota|डैमेज|डैमेज़|खराब|टूटे|टूटा)";
 
-  const damageBefore = new RegExp(
-    `${number}\\s*(?:(?:boxes?|box|pieces?|items?|units?|packets?|packet|पैकेट्स?|पैकेट)\\s*)?(?:(?:are|were|is|was|हैं|है)\\s*)?${damageWord}`,
-    "i"
-  );
+  // Prefer explicitly labeled quantities rather than guessing from all numbers.
+  const receivedPatterns = [
+    new RegExp(
+      `(?:received|got|arrived|delivered)\\s*(?:about\\s*)?${number}\\s*(?:bags?|boxes?|pieces?|items?|units?|packets?|packet)?`,
+      "i"
+    ),
+    new RegExp(
+      `${number}\\s*(?:bags?|boxes?|pieces?|items?|units?|packets?|packet)\\s*(?:were\\s*)?(?:received|arrived|delivered)`,
+      "i"
+    ),
+    new RegExp(
+      `(?:receive|received)\\s*${number}`,
+      "i"
+    ),
+  ];
 
-  const damageAfter = new RegExp(
-    `${damageWord}\\s*(?:(?:are|were|is|was|hai|hain|है|हैं)\\s*)?${number}`,
-    "i"
-  );
+  const damagePatterns = [
+    new RegExp(
+      `${number}\\s*(?:bags?|boxes?|pieces?|items?|units?|packets?|packet)?\\s*(?:(?:are|were|is|was|hai|hain|हैं|है)\\s*)?${damageWord}`,
+      "i"
+    ),
+    new RegExp(
+      `${damageWord}\\s*(?:(?:are|were|is|was|hai|hain|है|हैं)\\s*)?${number}`,
+      "i"
+    ),
+  ];
 
-  const damageMatch =
-    text.match(damageBefore) ?? text.match(damageAfter);
-
-  let damagedQuantity: number | undefined;
-
-  if (damageMatch) {
-    damagedQuantity =
-      parseNumberToken(damageMatch[1]) ??
-      parseNumberToken(damageMatch[2] ?? "");
+  let receivedQuantity: number | undefined;
+  for (const pattern of receivedPatterns) {
+    const match = text.match(pattern);
+    if (match) {
+      receivedQuantity = parseNumberToken(match[1]);
+      if (receivedQuantity !== undefined) break;
+    }
   }
 
-  const allNumbers = getSpokenNumbers(text);
+  let damagedQuantity: number | undefined;
+  for (const pattern of damagePatterns) {
+    const match = text.match(pattern);
+    if (match) {
+      // Quantity is always the first capture in these patterns.
+      damagedQuantity = parseNumberToken(match[1]);
+      if (damagedQuantity !== undefined) break;
+    }
+  }
 
-  const receivedQuantity =
-    damagedQuantity !== undefined
-      ? allNumbers.find((value) => value !== damagedQuantity)
-      : allNumbers[0];
+  // Fallback for short/less structured utterances.
+  const allNumbers = getSpokenNumbers(text);
+  if (receivedQuantity === undefined) {
+    receivedQuantity =
+      damagedQuantity !== undefined
+        ? allNumbers.find((value) => value !== damagedQuantity)
+        : allNumbers[0];
+  }
 
   return { receivedQuantity, damagedQuantity };
 }
