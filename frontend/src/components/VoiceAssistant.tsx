@@ -213,8 +213,8 @@ function isReconciliationIntent(text: string) {
   return (
     /\b(reconcil(?:e|iation|ing)|discrepanc(?:y|ies)|mismatch|difference|differences|overcharg(?:ed|ing)|extra charged|charged extra|shortage|undercharged|disputed|amount due|why.*different)\b/i.test(lower) ||
     /\bhow much\b.*\bcharg(?:e|ed|es|ing)\b/i.test(lower) ||
-    /\bhow much extra\b|\bextra have i been charged\b|\bcharged me extra\b/i.test(lower) ||
-    /कितना.*(ज्यादा|अधिक|एक्स्ट्रा)|ज्यादा.*चार्ज|अंतर|फर्क|हिसाब मिलान|गड़बड़ी|कितना देना/i.test(text)
+    /\bhow much extra\b|\bextra have i been charged\b|\bcharged me extra\b|\breconciliation\b|\breconcile\b|\bdifference\b|\bkitna payment\b|\bpayment kitna\b/i.test(lower) ||
+    /कितना.*(ज्यादा|अधिक|एक्स्ट्रा|पेमेंट|भुगतान|देना)|ज्यादा.*चार्ज|अंतर|फर्क|डिफरेंस|डिस्क्रेपेंसी|रिकन्सिलिएशन|रिकंसिलिएशन|रीकन्सिलिएशन|हिसाब.*(मिलान|मिलाओ|करो)|गड़बड़ी|भुगतान/i.test(text)
   );
 }
 
