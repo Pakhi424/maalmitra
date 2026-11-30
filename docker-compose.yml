@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: maalmitra-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-maalmitra_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-maalmitra_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-maalmitra}
+    ports:
+      - "5433:5432"
+    volumes:
+      - maalmitra_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U ${POSTGRES_USER:-maalmitra_user} -d ${POSTGRES_DB:-maalmitra}
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: maalmitra-app
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-maalmitra_user}:${POSTGRES_PASSWORD:-maalmitra_dev_password}@postgres:5432/${POSTGRES_DB:-maalmitra}
+      AUTH_SECRET: ${AUTH_SECRET:-maalmitra-local-development-secret-change-before-deployment-123456}
+    ports:
+      - "3001:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  maalmitra_data:

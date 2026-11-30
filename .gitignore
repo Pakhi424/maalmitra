@@ -1,0 +1,54 @@
+# Environment secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Next.js
+.next/
+**/.next/
+out/
+build/
+
+# Build and TypeScript
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Logs
+*.log
+npm-debug.log*
+
+# Local editor and OS files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local backups
+*.backup
+*.bak
+# Local backups and temporary files
+**/*.backup.ts
+**/*.backup.tsx
+**/*.bak
+frontend/src/app/api/reconciliation/route.backup.ts
+frontend/src/app/page.voice-backup.tsx
+frontend/src/db/schema.backup.ts
+
+# Unregistered migration experiments
+frontend/drizzle/0001_something.sql
+frontend/drizzle/YOUR_MIGRATION_FILENAME.sql
+
+# Unused root-level source folder
+/src/
+
+# Local agent instructions
+frontend/AGENTS.md
