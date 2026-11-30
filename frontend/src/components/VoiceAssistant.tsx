@@ -222,7 +222,7 @@ function extractDeliveryQuantities(text: string) {
     "(?:damaged|damage|broken|kharab|toote|toota|डैमेज|डैमेज़|खराब|टूटे|टूटा)";
 
   const damageBefore = new RegExp(
-    `${number}\\s*(?:(?:boxes?|box|pieces?|items?|units?)\\s*)?(?:(?:are|were|is|was)\\s*)?${damageWord}`,
+    `${number}\\s*(?:(?:boxes?|box|pieces?|items?|units?|packets?|packet|पैकेट्स?|पैकेट)\\s*)?(?:(?:are|were|is|was|हैं|है)\\s*)?${damageWord}`,
     "i"
   );
 
@@ -400,6 +400,10 @@ export default function VoiceAssistant() {
   const disputePendingRef = useRef(false);
 
   const deliveryCandidatesRef = useRef<PurchaseOrder[]>([]);
+  const pendingDeliveryDetailsRef = useRef<{
+    receivedQuantity?: number;
+    damagedQuantity?: number;
+  }>({});
   const invoiceCandidatesRef = useRef<PurchaseOrder[]>([]);
   const reconciliationCandidatesRef = useRef<PurchaseOrder[]>([]);
   const selectedDeliveryOrderRef = useRef<PurchaseOrder | null>(null);
@@ -468,6 +472,7 @@ export default function VoiceAssistant() {
     deliveryDraftRef.current = null;
     selectedDeliveryOrderRef.current = null;
     deliveryCandidatesRef.current = [];
+    pendingDeliveryDetailsRef.current = {};
   }
 
   function clearInvoiceContext() {
@@ -614,6 +619,14 @@ export default function VoiceAssistant() {
       return;
     }
 
+    // A fresh reconciliation question must not be consumed as a delivery/invoice
+    // clarification merely because an earlier workflow is still active.
+    if (isReconciliationIntent(text)) {
+      setPending(null);
+      beginReconciliation(text);
+      return;
+    }
+
     if (pendingActionRef.current) {
       if (isConfirmation(text)) {
         const action = pendingActionRef.current;
@@ -676,17 +689,16 @@ export default function VoiceAssistant() {
     }
 
     if (workflowRef.current === "delivery") {
-      processDeliveryUtterance(text);
+      if (selectedDeliveryOrderRef.current) {
+        processDeliveryUtterance(text);
+      } else {
+        beginDelivery(text);
+      }
       return;
     }
 
     if (workflowRef.current === "invoice") {
       processInvoiceUtterance(text);
-      return;
-    }
-
-    if (isReconciliationIntent(text)) {
-      beginReconciliation(text);
       return;
     }
 
@@ -857,6 +869,16 @@ export default function VoiceAssistant() {
   function beginDelivery(text: string) {
     workflowRef.current = "delivery";
 
+    const extracted = extractDeliveryQuantities(text);
+    pendingDeliveryDetailsRef.current = {
+      receivedQuantity:
+        extracted.receivedQuantity ??
+        pendingDeliveryDetailsRef.current.receivedQuantity,
+      damagedQuantity:
+        extracted.damagedQuantity ??
+        pendingDeliveryDetailsRef.current.damagedQuantity,
+    };
+
     const matchedSupplier = findMatchingEntity(
       text,
       suppliers,
@@ -972,13 +994,13 @@ export default function VoiceAssistant() {
       quantities.receivedQuantity ??
       (previous?.orderItemId === item.id
         ? previous.receivedQuantity
-        : undefined);
+        : pendingDeliveryDetailsRef.current.receivedQuantity);
 
     const damagedQuantity =
       quantities.damagedQuantity ??
       (previous?.orderItemId === item.id
         ? previous.damagedQuantity
-        : undefined);
+        : pendingDeliveryDetailsRef.current.damagedQuantity);
 
     if (receivedQuantity === undefined) {
       const response = isEnglish
