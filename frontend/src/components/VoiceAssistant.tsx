@@ -274,8 +274,9 @@ function extractDeliveryQuantities(text: string) {
   ];
 
   const damagePatterns = [
+    // Supports "2 bags were damaged", "2 damaged bags", and "2 bags got damaged".
     new RegExp(
-      `${number}\\s*(?:bags?|boxes?|pieces?|items?|units?|packets?|packet)?\\s*(?:(?:are|were|is|was|hai|hain|हैं|है)\\s*)?${damageWord}`,
+      `(?:there\\s+(?:were|are)\\s+|we\\s+had\\s+)?${number}\\s*(?:damaged\\s*)?(?:bags?|boxes?|pieces?|items?|units?|packets?|packet)?\\s*(?:(?:of\\s+)?(?:the\\s+)?)?(?:(?:are|were|is|was|got|have\\s+been|hai|hain|हैं|है)\\s*)?${damageWord}`,
       "i"
     ),
     new RegExp(
@@ -1094,6 +1095,21 @@ export default function VoiceAssistant() {
       const response = isEnglish
         ? `For order ${order.orderNumber}, how many ${item.unit} arrived?`
         : `Order ${order.orderNumber} mein kitne ${item.unit} aaye?`;
+
+      setMessage(response);
+      speak(response, language);
+      return;
+    }
+
+    // If damage was mentioned but its quantity was not understood, ask again.
+    // Never silently save a damaged delivery as zero damage.
+    const damageWasMentioned =
+      /\\b(damaged|damage|broken|kharab)\\b|डैमेज|खराब|टूटे|टूटा/i.test(text);
+
+    if (damageWasMentioned && damagedQuantity === undefined) {
+      const response = isEnglish
+        ? "I heard that some goods were damaged, but couldn't identify how many. Please say the damaged quantity, for example: 2 bags were damaged."
+        : "Damage ka zikr suna, lekin kitna maal kharab hua samajh nahi aaya. Kripya damaged quantity batayein.";
 
       setMessage(response);
       speak(response, language);
