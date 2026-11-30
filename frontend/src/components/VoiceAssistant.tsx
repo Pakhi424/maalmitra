@@ -154,13 +154,18 @@ function findMatchingEntity<T extends { name: string }>(
   aliases: Record<string, string[]>
 ): T | undefined {
   const normalized = normalizeSpeech(spokenText);
+  const words = normalized.split(" ").filter(Boolean);
 
+  // First use full-phrase matching, then tolerate punctuation and recognition
+  // spacing differences by matching all meaningful entity-name tokens.
   return entities.find((entity) => {
     const names = [entity.name, ...(aliases[entity.name.toLowerCase()] ?? [])];
-
     return names.some((name) => {
       const candidate = normalizeSpeech(name);
-      return candidate.length > 0 && normalized.includes(candidate);
+      if (candidate && normalized.includes(candidate)) return true;
+      const candidateWords = candidate.split(" ").filter((word) => word.length >= 3);
+      return candidateWords.length >= 2 &&
+        candidateWords.every((word) => words.some((spoken) => spoken === word || spoken.includes(word) || word.includes(spoken)));
     });
   });
 }
@@ -803,19 +808,28 @@ export default function VoiceAssistant() {
     if (matchedSupplier) next.supplierName = matchedSupplier.name;
     if (matchedProduct) next.productName = matchedProduct.name;
 
+    // Prefer a number explicitly tied to a unit-price phrase.
     const priceMatch =
       text.match(/(?:₹|rs\.?|rupees?|रुपये|रुपया|रुपए|रूपये)\s*(\d+(?:\.\d+)?)/i) ??
       text.match(/(\d+(?:\.\d+)?)\s*(?:rupees?|rs\.?|रुपये|रुपया|रुपए|रूपये)/i) ??
-      text.match(/(?:at|@|rate is|price is|per bag|per unit|का रेट|की कीमत)\s*(\d+(?:\.\d+)?)/i);
+      text.match(/(?:at|@|rate is|price is)\s*(\d+(?:\.\d+)?)(?:\s*(?:rupees?|rs\.?|₹))?/i) ??
+      text.match(/(?:per bag|per unit)\s*(?:at|@)?\s*(\d+(?:\.\d+)?)/i);
 
     const parsedPrice = priceMatch ? Number(priceMatch[1]) : undefined;
     if (parsedPrice !== undefined) next.unitPrice = parsedPrice;
 
-    const spokenNumbers = getSpokenNumbers(text);
-    const quantity = spokenNumbers.find(
-      (value) => value > 0 && value !== parsedPrice
-    );
-    if (quantity !== undefined) next.quantity = quantity;
+    // Quantity is preferentially extracted from a number followed by a unit.
+    const quantityMatch = text.match(/(\d+(?:\.\d+)?|[a-z]+|[\u0900-\u097F]+)\s*(?:bags?|boxes?|pieces?|items?|units?|packets?|packet|बोरे|बैग)/i);
+    const parsedQuantity = quantityMatch ? parseNumberToken(quantityMatch[1]) : undefined;
+    if (parsedQuantity !== undefined && parsedQuantity > 0) {
+      next.quantity = parsedQuantity;
+    } else {
+      const spokenNumbers = getSpokenNumbers(text);
+      const quantity = spokenNumbers.find(
+        (value) => value > 0 && value !== parsedPrice
+      );
+      if (quantity !== undefined) next.quantity = quantity;
+    }
 
     setDraft(next);
     draftRef.current = next;
