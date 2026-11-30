@@ -81,6 +81,14 @@ const SUPPLIER_ALIASES: Record<string, string[]> = {
     "शर्मा ट्रेडर",
     "शर्मा ट्रेडर्स",
   ],
+  "krishna supplier": [
+    "krishna supplier",
+    "krishna suppliers",
+    "कृष्णा सप्लायर",
+    "कृष्ण सप्लायर",
+    "कृष्णा सप्लायर्स",
+    "कृष्णा",
+  ],
 };
 
 const PRODUCT_ALIASES: Record<string, string[]> = {
