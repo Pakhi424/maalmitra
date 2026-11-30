@@ -462,6 +462,7 @@ export default function VoiceAssistant() {
   const pendingActionRef = useRef<PendingAction>(null);
   const busyRef = useRef(false);
   const disputePendingRef = useRef(false);
+  const pendingDamageClarificationRef = useRef(false);
 
   const deliveryCandidatesRef = useRef<PurchaseOrder[]>([]);
   const pendingDeliveryDetailsRef = useRef<{
@@ -537,6 +538,7 @@ export default function VoiceAssistant() {
     selectedDeliveryOrderRef.current = null;
     deliveryCandidatesRef.current = [];
     pendingDeliveryDetailsRef.current = {};
+    pendingDamageClarificationRef.current = false;
   }
 
   function clearInvoiceContext() {
@@ -1079,6 +1081,34 @@ export default function VoiceAssistant() {
     const quantityText = removeOrderNumberFromSpeech(text, order);
     const quantities = extractDeliveryQuantities(quantityText);
 
+    // When the assistant has explicitly asked for the damaged count, a short
+    // reply such as "2" or "two bags" belongs to damagedQuantity, not
+    // receivedQuantity. Preserve the already captured received count.
+    if (pendingDamageClarificationRef.current) {
+      const storedReceived =
+        pendingDeliveryDetailsRef.current.receivedQuantity ??
+        (previous?.orderItemId === item.id
+          ? previous.receivedQuantity
+          : undefined);
+
+      if (quantities.damagedQuantity === undefined) {
+        const clarificationNumbers = getSpokenNumbers(quantityText);
+        if (clarificationNumbers.length === 1) {
+          quantities.damagedQuantity = clarificationNumbers[0];
+        }
+      }
+
+      if (quantities.receivedQuantity === undefined ||
+          (quantities.damagedQuantity !== undefined &&
+           getSpokenNumbers(quantityText).length === 1)) {
+        quantities.receivedQuantity = storedReceived;
+      }
+
+      if (quantities.damagedQuantity !== undefined) {
+        pendingDamageClarificationRef.current = false;
+      }
+    }
+
     const receivedQuantity =
       quantities.receivedQuantity ??
       (previous?.orderItemId === item.id
@@ -1107,15 +1137,27 @@ export default function VoiceAssistant() {
       /\b(damaged|damage|broken|kharab)\b|डैमेज|खराब|टूटे|टूटा/i.test(text);
 
     if (damageWasMentioned && damagedQuantity === undefined) {
+      // Keep the received count across the next voice turn. The next bare
+      // number is the answer to the damage question, not a new received count.
+      pendingDeliveryDetailsRef.current = {
+        receivedQuantity,
+        damagedQuantity: undefined,
+      };
+      pendingDamageClarificationRef.current = true;
+
       const response = isEnglish
-        ? "I heard that some goods were damaged, but couldn't identify how many. Please say the damaged quantity, for example: 2 bags were damaged."
-        : "Damage ka zikr suna, lekin kitna maal kharab hua samajh nahi aaya. Kripya damaged quantity batayein.";
+        ? "I heard that some goods were damaged, but couldn't identify how many. How many bags were damaged? You can just say the number."
+        : "Damage ka zikr suna, lekin kitna maal kharab hua samajh nahi aaya. Kitne bags kharab the? Sirf number bol sakte hain.";
 
       setMessage(response);
       speak(response, language);
       return;
     }
 
+    pendingDeliveryDetailsRef.current = {
+      receivedQuantity,
+      damagedQuantity: damagedQuantity ?? 0,
+    };
     const finalDamagedQuantity = damagedQuantity ?? 0;
 
     if (
