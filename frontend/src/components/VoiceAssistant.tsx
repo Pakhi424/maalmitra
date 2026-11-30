@@ -1191,8 +1191,8 @@ export default function VoiceAssistant() {
       receivedQuantity > item.orderedQuantity
     ) {
       const response = isEnglish
-        ? "Those quantities do not look valid. Please repeat the received and damaged quantities."
-        : "Yeh quantities sahi nahi hain. Received aur damaged quantity dobara boliye.";
+        ? `Invalid delivery quantities: received ${receivedQuantity}, damaged ${finalDamagedQuantity}, ordered ${item.orderedQuantity} ${item.unit}. Please correct the quantities.`
+        : `Delivery quantities sahi nahi hain: ${receivedQuantity} received, ${finalDamagedQuantity} damaged, order mein ${item.orderedQuantity} ${item.unit}. Quantity theek kijiye.`;
 
       setMessage(response);
       speak(response, language);
