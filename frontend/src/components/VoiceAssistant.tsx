@@ -108,6 +108,15 @@ const SPOKEN_NUMBERS: Record<string, number> = {
   eighteen: 18, nineteen: 19, twenty: 20, thirty: 30,
   forty: 40, fifty: 50, sixty: 60, seventy: 70,
   eighty: 80, ninety: 90, hundred: 100,
+  ek: 1, aik: 1, do: 2, doh: 2, teen: 3, tin: 3,
+  char: 4, chaar: 4, paanch: 5, panch: 5, paanchh: 5,
+  chhe: 6, che: 6, chhah: 6, saat: 7, sat: 7,
+  aath: 8, ath: 8, nau: 9, no: 9, dus: 10, das: 10,
+  gyarah: 11, barah: 12, terah: 13, chaudah: 14,
+  pandrah: 15, solah: 16, satrah: 17, atharah: 18,
+  unnis: 19, bees: 20, tees: 30, chalis: 40,
+  pachas: 50, saath: 60, sattar: 70, assi: 80,
+  nabbe: 90, sau: 100,
   शून्य: 0, एक: 1, दो: 2, तीन: 3, चार: 4,
   पांच: 5, पाँच: 5, छह: 6, छः: 6, सात: 7,
   आठ: 8, नौ: 9, दस: 10, ग्यारह: 11, बारह: 12,
@@ -152,6 +161,30 @@ function findMatchingEntity<T extends { name: string }>(
       return candidate.length > 0 && normalized.includes(candidate);
     });
   });
+}
+
+function findOrderMentionedInSpeech(
+  text: string,
+  availableOrders: PurchaseOrder[]
+): PurchaseOrder | undefined {
+  const normalizedText = normalizeSpeech(text);
+  const spokenDigits = text.replace(/\D/g, "");
+
+  return availableOrders.find((order) => {
+    const normalizedOrderNumber = normalizeSpeech(order.orderNumber);
+    const orderDigits = order.orderNumber.replace(/\D/g, "");
+
+    return (
+      normalizedText.includes(normalizedOrderNumber) ||
+      (orderDigits.length >= 8 && spokenDigits.includes(orderDigits))
+    );
+  });
+}
+
+function removeOrderNumberFromSpeech(text: string, order: PurchaseOrder) {
+  const orderDigits = order.orderNumber.replace(/\D/g, "");
+  if (!orderDigits) return text;
+  return text.replace(new RegExp(orderDigits, "g"), " ");
 }
 
 function isDeliveryIntent(text: string) {
@@ -343,7 +376,7 @@ function extractInvoiceAmounts(text: string) {
   const price = priceMatch ? Number(priceMatch[1]) : undefined;
 
   const quantityMatch = withoutInvoiceNumber.match(
-    /(\d+(?:\.\d+)?|[a-z]+|[\u0900-\u097F]+)\s*(?:boxes?|box|pieces?|piece|items?|units?|बॉक्स|पीस)/i
+    /(\d+(?:\.\d+)?|[a-z]+|[\u0900-\u097F]+)\s*(?:boxes?|box|pieces?|piece|items?|units?|packets?|packet|बॉक्स|पीस|पैकेट्स?|पैकेट)/i
   );
 
   const numberMatches = getSpokenNumbers(withoutInvoiceNumber);
@@ -869,15 +902,28 @@ export default function VoiceAssistant() {
   function beginDelivery(text: string) {
     workflowRef.current = "delivery";
 
-    const extracted = extractDeliveryQuantities(text);
-    pendingDeliveryDetailsRef.current = {
-      receivedQuantity:
-        extracted.receivedQuantity ??
-        pendingDeliveryDetailsRef.current.receivedQuantity,
-      damagedQuantity:
-        extracted.damagedQuantity ??
-        pendingDeliveryDetailsRef.current.damagedQuantity,
-    };
+    // A spoken PO number is the strongest identifier. Resolve it before
+    // asking for supplier/product names, which may be transcribed imperfectly.
+    const explicitlyMentionedOrder = findOrderMentionedInSpeech(text, orders);
+
+    if (explicitlyMentionedOrder) {
+      selectedDeliveryOrderRef.current = explicitlyMentionedOrder;
+      const quantityText = removeOrderNumberFromSpeech(
+        text,
+        explicitlyMentionedOrder
+      );
+      const extracted = extractDeliveryQuantities(quantityText);
+      pendingDeliveryDetailsRef.current = {
+        receivedQuantity:
+          extracted.receivedQuantity ??
+          pendingDeliveryDetailsRef.current.receivedQuantity,
+        damagedQuantity:
+          extracted.damagedQuantity ??
+          pendingDeliveryDetailsRef.current.damagedQuantity,
+      };
+      processDeliveryUtterance(quantityText);
+      return;
+    }
 
     const matchedSupplier = findMatchingEntity(
       text,
@@ -891,10 +937,21 @@ export default function VoiceAssistant() {
       PRODUCT_ALIASES
     );
 
+    const quantityText = text;
+    const extracted = extractDeliveryQuantities(quantityText);
+    pendingDeliveryDetailsRef.current = {
+      receivedQuantity:
+        extracted.receivedQuantity ??
+        pendingDeliveryDetailsRef.current.receivedQuantity,
+      damagedQuantity:
+        extracted.damagedQuantity ??
+        pendingDeliveryDetailsRef.current.damagedQuantity,
+    };
+
     if (!matchedSupplier && !matchedProduct) {
       const response = isEnglish
-        ? "Which supplier or product is this delivery for?"
-        : "Yeh delivery kis supplier ya product ki hai?";
+        ? "I couldn't match a purchase order from that sentence. Please say the PO number, or the supplier and product name."
+        : "Is sentence se purchase order match nahi hua. Kripya PO number, ya supplier aur product ka naam boliye.";
 
       setMessage(response);
       speak(response, language);
@@ -988,7 +1045,8 @@ export default function VoiceAssistant() {
       return;
     }
 
-    const quantities = extractDeliveryQuantities(text);
+    const quantityText = removeOrderNumberFromSpeech(text, order);
+    const quantities = extractDeliveryQuantities(quantityText);
 
     const receivedQuantity =
       quantities.receivedQuantity ??
@@ -1132,6 +1190,15 @@ export default function VoiceAssistant() {
 
   function beginInvoice(text: string) {
     workflowRef.current = "invoice";
+
+    const explicitlyMentionedOrder = findOrderMentionedInSpeech(text, orders);
+    if (explicitlyMentionedOrder) {
+      selectedInvoiceOrderRef.current = explicitlyMentionedOrder;
+      processInvoiceUtterance(
+        removeOrderNumberFromSpeech(text, explicitlyMentionedOrder)
+      );
+      return;
+    }
 
     const matchedSupplier = findMatchingEntity(
       text,
@@ -1448,21 +1515,39 @@ if (candidates.length === 0) {
       const reconciliation = payload.reconciliation ?? payload;
       const money = (value: unknown) =>
         `₹${Number(value ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
-      const causes = Array.isArray(reconciliation.causes)
-        ? reconciliation.causes
-        : Array.isArray(reconciliation.items)
-          ? reconciliation.items.flatMap((item: any) => item.causes ?? [])
-          : [];
       const labels: Record<string, string> = {
         shortage: isEnglish ? "Shortage" : "Kami",
         damage: isEnglish ? "Damaged goods" : "Damage maal",
         extra_billing: isEnglish ? "Extra billing" : "Extra billing",
         price_difference: isEnglish ? "Price difference" : "Rate ka antar",
       };
-      const causeLines = causes.map((cause: any) => {
-        const key = String(cause.type ?? cause.cause ?? cause.code ?? "");
-        return `${labels[key] ?? key}: ${money(cause.amount ?? cause.disputedAmount ?? cause.value ?? 0)}`;
+      const causes = Array.isArray(reconciliation.causes)
+        ? reconciliation.causes
+        : Array.isArray(reconciliation.items)
+          ? reconciliation.items.flatMap((item: any) => item.causes ?? [])
+          : [];
+      let causeLines = causes.map((cause: any) => {
+        const key = String(cause.type ?? cause.cause ?? cause.code ?? "").toLowerCase();
+        const amount = cause.amount ?? cause.disputedAmount ?? cause.value;
+        return key && amount !== undefined
+          ? `${labels[key] ?? key}: ${money(amount)}`
+          : "";
       }).filter(Boolean);
+
+      // The reconciliation API currently returns cause amounts on each item,
+      // not necessarily as a top-level `causes` array. Read those fields too.
+      if (causeLines.length === 0 && Array.isArray(reconciliation.items)) {
+        const totals = reconciliation.items.reduce((acc: Record<string, number>, item: any) => {
+          acc.shortage += Number(item.shortageAmount ?? 0);
+          acc.damage += Number(item.damageAmount ?? 0);
+          acc.extra_billing += Number(item.extraBillingAmount ?? 0);
+          acc.price_difference += Number(item.priceDifference ?? 0);
+          return acc;
+        }, { shortage: 0, damage: 0, extra_billing: 0, price_difference: 0 });
+        causeLines = Object.entries(totals)
+          .filter(([, amount]) => Number(amount) !== 0)
+          .map(([key, amount]) => `${labels[key]}: ${money(amount)}`);
+      }
       const disputed = reconciliation.totalDisputed ?? reconciliation.disputedAmount ?? 0;
       const undercharged = reconciliation.totalUndercharged ?? 0;
 
