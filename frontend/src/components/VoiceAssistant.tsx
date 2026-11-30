@@ -89,15 +89,17 @@ const SUPPLIER_ALIASES: Record<string, string[]> = {
     "कृष्णा सप्लायर्स",
     "कृष्णा",
   ],
+  "verma wholesale": [
+    "verma wholesale", "verma wholesaler", "verma",
+    "वर्मा होलसेल", "वर्मा होलसेलर", "वर्मा",
+  ],
 };
 
 const PRODUCT_ALIASES: Record<string, string[]> = {
   "cooking oil": [
-    "cooking oil",
-    "कुकिंग ऑयल",
-    "कुकिंग आयल",
-    "कुकिंग तेल",
+    "cooking oil", "कुकिंग ऑयल", "कुकिंग आयल", "कुकिंग तेल",
   ],
+  rice: ["rice", "chawal", "chaawal", "चावल", "चावल के"],
 };
 
 const SPOKEN_NUMBERS: Record<string, number> = {
@@ -154,7 +156,7 @@ function findMatchingEntity<T extends { name: string }>(
   const normalized = normalizeSpeech(spokenText);
 
   return entities.find((entity) => {
-    const names = aliases[entity.name.toLowerCase()] ?? [entity.name];
+    const names = [entity.name, ...(aliases[entity.name.toLowerCase()] ?? [])];
 
     return names.some((name) => {
       const candidate = normalizeSpeech(name);
@@ -770,19 +772,19 @@ export default function VoiceAssistant() {
     if (matchedSupplier) next.supplierName = matchedSupplier.name;
     if (matchedProduct) next.productName = matchedProduct.name;
 
-    const numberMatches = [...text.matchAll(/\d+(?:\.\d+)?/g)];
-
     const priceMatch =
-      text.match(/(?:₹|rs\.?|rupees?)\s*(\d+(?:\.\d+)?)/i) ??
-      text.match(/(\d+(?:\.\d+)?)\s*(?:rupees?|rs\.?)/i);
+      text.match(/(?:₹|rs\.?|rupees?|रुपये|रुपया|रुपए|रूपये)\s*(\d+(?:\.\d+)?)/i) ??
+      text.match(/(\d+(?:\.\d+)?)\s*(?:rupees?|rs\.?|रुपये|रुपया|रुपए|रूपये)/i) ??
+      text.match(/(?:at|@|rate is|price is|per bag|per unit|का रेट|की कीमत)\s*(\d+(?:\.\d+)?)/i);
 
-    if (priceMatch) next.unitPrice = Number(priceMatch[1]);
+    const parsedPrice = priceMatch ? Number(priceMatch[1]) : undefined;
+    if (parsedPrice !== undefined) next.unitPrice = parsedPrice;
 
-    const quantityMatch = numberMatches.find(
-      (match) => !priceMatch || match[0] !== priceMatch[1]
+    const spokenNumbers = getSpokenNumbers(text);
+    const quantity = spokenNumbers.find(
+      (value) => value > 0 && value !== parsedPrice
     );
-
-    if (quantityMatch) next.quantity = Number(quantityMatch[0]);
+    if (quantity !== undefined) next.quantity = quantity;
 
     setDraft(next);
     draftRef.current = next;
@@ -1624,7 +1626,17 @@ if (candidates.length === 0) {
     recognition.interimResults = false;
 
     recognition.onresult = (event) => {
-      processSpeech(event.results[0][0].transcript);
+      const recognizedText = event.results?.[0]?.[0]?.transcript?.trim() ?? "";
+      if (!recognizedText) {
+        setListening(false);
+        setMessage(
+          isEnglish
+            ? "I couldn't hear any words. Please try once more."
+            : "Awaaz mili, lekin shabd samajh nahi aaye. Ek baar phir boliye."
+        );
+        return;
+      }
+      processSpeech(recognizedText);
     };
 
     recognition.onerror = () => {
