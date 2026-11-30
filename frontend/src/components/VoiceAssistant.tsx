@@ -791,6 +791,16 @@ export default function VoiceAssistant() {
   function processOrderSpeech(text: string) {
     workflowRef.current = "order";
 
+    // Chrome speech recognition sometimes splits a spoken four-digit price
+    // into a clock-like fragment plus a currency fragment (e.g. "17:00 ₹50
+    // per bag" for "1750 rupees per bag"). Repair only this narrow pattern.
+    const repairedText = text.replace(
+      /(\d{1,2}):00\s*(?:₹|rs\.?|rupees?)\s*(\d+)\s*per\s+(bag|unit)/i,
+      (_match, hundreds, remainder, unit) => `₹${hundreds}${remainder} per ${unit}`
+    );
+
+    text = repairedText;
+
     const next: OrderDraft = { ...draftRef.current };
 
     const matchedSupplier = findMatchingEntity(
